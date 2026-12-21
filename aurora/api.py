@@ -112,6 +112,12 @@ async def responder_confirmacao(session_id: str, dados: DecisaoDeConfirmacao, re
     return await executar_mensagem(request, session_id, mensagem)
 
 
+@app.get("/sessoes/{session_id}/eventos")
+async def listar_eventos(session_id: str, request: Request):
+    sessao = await obter_sessao(request, session_id)
+    return [evento.model_dump(mode="json", by_alias=True) for evento in sessao.events]
+
+
 @app.get("/apartamentos/{apartamento}/reservas")
 def verificar_reservas(apartamento: str):
     return listar_reservas(apartamento)
