@@ -12,6 +12,7 @@ from aurora.agentes import criar_agente
 from aurora.confirmacoes import criar_resposta_de_confirmacao, listar_confirmacoes_pendentes
 from aurora.reservas import APARTAMENTOS, RAIZ, inicializar_reservas, listar_reservas
 from aurora.sessoes import APP_NAME, USER_ID, criar_servico_de_sessoes
+from aurora.visitantes import inicializar_visitantes, listar_visitantes
 
 load_dotenv(RAIZ / ".env")
 
@@ -32,6 +33,7 @@ class DecisaoDeConfirmacao(BaseModel):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     inicializar_reservas()
+    inicializar_visitantes()
     app.state.sessoes = criar_servico_de_sessoes()
     modelo = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
     async with Runner(
@@ -121,3 +123,8 @@ async def listar_eventos(session_id: str, request: Request):
 @app.get("/apartamentos/{apartamento}/reservas")
 def verificar_reservas(apartamento: str):
     return listar_reservas(apartamento)
+
+
+@app.get("/apartamentos/{apartamento}/visitantes")
+def verificar_visitantes(apartamento: str):
+    return listar_visitantes(apartamento)

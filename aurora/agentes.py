@@ -6,7 +6,8 @@ from google.adk.tools import BaseTool, FunctionTool, ToolContext
 from google.genai import types
 
 from aurora.regulamento import INDICE_REGULAMENTO, consultar_regulamento
-from aurora.reservas import reservar_area
+from aurora.reservas import cancelar_reserva, consultar_reservas, reservar_area
+from aurora.visitantes import autorizar_visitante, consultar_visitantes
 
 RESULTADO_REGULAMENTO = "temp:resultado_regulamento"
 
@@ -55,19 +56,52 @@ def criar_agente(modelo: str) -> Agent:
     reservas = Agent(
         name="especialista_reservas",
         model=modelo,
-        description="Atende pedidos de reserva de áreas comuns.",
+        description="Cria, cancela e consulta reservas de áreas comuns.",
         instruction=(
             "Para reservar, chame reservar_area com o ID da área e a data AAAA-MM-DD. "
+            "Para cancelar, chame cancelar_reserva com o ID da área e a data AAAA-MM-DD. "
             "Use quadra para a quadra poliesportiva, salao-de-festas para o salão "
             "de festas e churrasqueira para a churrasqueira. "
-            "Se faltar a área ou a data, pergunte ao morador. "
+            "Se faltar a área ou a data no pedido de reserva ou cancelamento, pergunte ao morador. "
+            "Para listar reservas ativas, chame consultar_reservas sem pedir área ou data. "
+            "Mostre a área, a data e o código de cada reserva retornada. "
+            "Se a lista estiver vazia, informe que o apartamento não tem reservas ativas. "
+            "A consulta é limitada ao apartamento da sessão, mesmo se a conversa mencionar outro. "
             "Relate o resultado da ferramenta em português. Só confirme uma reserva "
             "se o status for reservada. Para data_ocupada, informe que a data está "
             "ocupada. Para confirmacao_negada, informe "
-            "que a reserva não foi criada. Quando o morador fizer uma pergunta "
-            "sobre regras do condomínio, transfira para assistente_aurora."
+            "que a reserva não foi criada. Só informe que cancelou se o status for cancelada. "
+            "Para reserva_nao_encontrada, informe que não há reserva ativa do apartamento "
+            "da sessão para a área e a data. A ferramenta obtém o apartamento da sessão. "
+            "Quando o morador fizer uma pergunta "
+            "sobre regras do condomínio, transfira para assistente_aurora. "
+            "Para pedidos sobre visitantes, transfira para especialista_visitantes."
         ),
-        tools=[FunctionTool(reservar_area)],
+        tools=[
+            FunctionTool(reservar_area),
+            FunctionTool(cancelar_reserva),
+            FunctionTool(consultar_reservas),
+        ],
+    )
+
+    visitantes = Agent(
+        name="especialista_visitantes",
+        model=modelo,
+        mode="chat",
+        description="Autoriza a entrada de visitantes e consulta as visitas autorizadas.",
+        instruction=(
+            "Converse em português e use o histórico da conversa para reunir "
+            "o nome do visitante e a data da visita. Se faltar algum desses dados, "
+            "pergunte apenas o que falta. Quando tiver ambos, chame autorizar_visitante "
+            "com o nome e a data em AAAA-MM-DD, mesmo se o morador disser que já aprovou. "
+            "Só informe que a entrada foi autorizada se a ferramenta retornar autorizada. "
+            "Se retornar confirmacao_negada, informe que a autorização foi recusada. "
+            "Para listar visitas autorizadas, chame consultar_visitantes. "
+            "As ferramentas usam o apartamento da sessão, mesmo se a conversa mencionar outro. "
+            "Para criar, cancelar ou listar reservas, transfira para especialista_reservas. "
+            "Para perguntas sobre regras do condomínio, transfira para assistente_aurora."
+        ),
+        tools=[FunctionTool(autorizar_visitante), FunctionTool(consultar_visitantes)],
     )
 
     regulamento = Agent(
@@ -92,12 +126,15 @@ def criar_agente(modelo: str) -> Agent:
         model=modelo,
         instruction=(
             "Você atende os moradores do Residencial Aurora em português. "
-            "Encaminhe pedidos de reserva para especialista_reservas. "
+            "Transfira pedidos para criar, cancelar ou listar reservas para especialista_reservas. "
+            "Transfira pedidos de autorização de entrada para especialista_visitantes, "
+            "mesmo que o morador ainda não tenha informado o nome ou a data. "
+            "Transfira também pedidos para listar visitas autorizadas. "
             "Para perguntas sobre regras do condomínio, chame a ferramenta "
             "especialista_regulamento com a pergunta e use o resultado para "
             "responder ao morador."
         ),
-        sub_agents=[reservas, regulamento],
+        sub_agents=[reservas, visitantes, regulamento],
         after_model_callback=limitar_chamadas_de_regulamento,
         before_model_callback=responder_consulta,
     )
