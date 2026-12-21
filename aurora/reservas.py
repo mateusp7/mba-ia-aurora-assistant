@@ -67,6 +67,14 @@ def reservar_area(area: str, data: str, tool_context: ToolContext) -> dict:
     if taxa > 0:
         confirmacao = tool_context.tool_confirmation
         if confirmacao is None:
+            with closing(sqlite3.connect(BANCO_RESERVAS)) as banco:
+                ocupada = banco.execute(
+                    "SELECT 1 FROM reservas WHERE area = ? AND data = ?",
+                    (area, data),
+                ).fetchone()
+            if ocupada is not None:
+                return {"status": "data_ocupada"}
+
             tool_context.request_confirmation(
                 hint=(
                     f"Confirme a reserva de {AREAS[area]['nome']} para {data} "
@@ -74,6 +82,8 @@ def reservar_area(area: str, data: str, tool_context: ToolContext) -> dict:
                 ),
                 payload={"area": area, "data": data, "taxa": taxa},
             )
+            # O evento de confirmação já comunica a pendência ao cliente.
+            tool_context.actions.skip_summarization = True
             return {"status": "aguardando_confirmacao"}
         if confirmacao.confirmed is not True:
             return {"status": "confirmacao_negada"}
